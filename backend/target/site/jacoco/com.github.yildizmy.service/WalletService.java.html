@@ -1,0 +1,262 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="zh"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>WalletService.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">e-wallet</a> &gt; <a href="index.source.html" class="el_package">com.github.yildizmy.service</a> &gt; <span class="el_source">WalletService.java</span></div><h1>WalletService.java</h1><pre class="source lang-java linenums">package com.github.yildizmy.service;
+
+import com.github.yildizmy.config.MessageSourceConfig;
+import com.github.yildizmy.domain.entity.Transaction;
+import com.github.yildizmy.domain.entity.Wallet;
+import com.github.yildizmy.dto.mapper.WalletRequestMapper;
+import com.github.yildizmy.dto.mapper.WalletResponseMapper;
+import com.github.yildizmy.dto.mapper.WalletTransactionRequestMapper;
+import com.github.yildizmy.dto.request.TransactionRequest;
+import com.github.yildizmy.dto.request.WalletRequest;
+import com.github.yildizmy.dto.response.CommandResponse;
+import com.github.yildizmy.dto.response.WalletResponse;
+import com.github.yildizmy.exception.ElementAlreadyExistsException;
+import com.github.yildizmy.exception.InsufficientFundsException;
+import com.github.yildizmy.exception.NoSuchElementFoundException;
+import com.github.yildizmy.repository.WalletRepository;
+import com.github.yildizmy.validator.IbanValidator;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.List;
+import java.util.Optional;
+
+import static com.github.yildizmy.common.MessageKeys.*;
+
+/**
+ * Service used for Wallet related operations.
+ */
+<span class="fc" id="L33">@Slf4j</span>
+@Service
+@RequiredArgsConstructor
+public class WalletService {
+
+    private final MessageSourceConfig messageConfig;
+    private final WalletRepository walletRepository;
+    private final TransactionService transactionService;
+    private final WalletRequestMapper walletRequestMapper;
+    private final WalletResponseMapper walletResponseMapper;
+    private final WalletTransactionRequestMapper walletTransactionRequestMapper;
+    private final IbanValidator ibanValidator;
+
+    /**
+     * Fetches a single wallet by the given id.
+     *
+     * @param id
+     * @return WalletResponse
+     */
+    @Transactional(readOnly = true)
+    public WalletResponse findById(long id) {
+<span class="fc" id="L54">        return walletRepository.findById(id)</span>
+<span class="fc" id="L55">                .map(walletResponseMapper::toWalletResponse)</span>
+<span class="fc" id="L56">                .orElseThrow(() -&gt; new NoSuchElementFoundException(messageConfig.getMessage(ERROR_WALLET_NOT_FOUND)));</span>
+    }
+
+    /**
+     * Fetches a single wallet by the given iban.
+     *
+     * @param iban
+     * @return WalletResponse
+     */
+    @Transactional(readOnly = true)
+    public WalletResponse findByIban(String iban) {
+<span class="fc" id="L67">        return walletRepository.findByIban(iban)</span>
+<span class="fc" id="L68">                .map(walletResponseMapper::toWalletResponse)</span>
+<span class="pc" id="L69">                .orElseThrow(() -&gt; new NoSuchElementFoundException(messageConfig.getMessage(ERROR_WALLET_NOT_FOUND)));</span>
+    }
+
+    /**
+     * Fetches a single wallet by the given userId.
+     *
+     * @param userId
+     * @return WalletResponse
+     */
+    @Transactional(readOnly = true)
+    public List&lt;WalletResponse&gt; findByUserId(long userId) {
+<span class="fc" id="L80">        return walletRepository.findByUserId(userId).stream()</span>
+<span class="fc" id="L81">                .map(walletResponseMapper::toWalletResponse)</span>
+<span class="fc" id="L82">                .toList();</span>
+    }
+
+    /**
+     * Fetches a single wallet reference (entity) by the given id.
+     *
+     * @param iban
+     * @return Wallet
+     */
+    public Wallet getByIban(String iban) {
+<span class="fc" id="L92">        return walletRepository.findByIban(iban)</span>
+<span class="fc" id="L93">                .orElseThrow(() -&gt; new NoSuchElementFoundException(messageConfig.getMessage(ERROR_WALLET_NOT_FOUND)));</span>
+    }
+
+    /**
+     * Fetches all wallets based on the given paging and sorting parameters.
+     *
+     * @param pageable
+     * @return List of WalletResponse
+     */
+    @Transactional(readOnly = true)
+    public Page&lt;WalletResponse&gt; findAll(Pageable pageable) {
+<span class="fc" id="L104">        final Page&lt;Wallet&gt; wallets = walletRepository.findAll(pageable);</span>
+<span class="fc bfc" id="L105" title="All 2 branches covered.">        if (wallets.isEmpty())</span>
+<span class="fc" id="L106">            throw new NoSuchElementFoundException(messageConfig.getMessage(ERROR_NO_RECORDS));</span>
+<span class="fc" id="L107">        return wallets.map(walletResponseMapper::toWalletResponse);</span>
+    }
+
+    /**
+     * Creates a new wallet using the given request parameters.
+     *
+     * @param request
+     * @return id of the created wallet
+     */
+    @Transactional
+    public CommandResponse create(WalletRequest request) {
+<span class="fc bfc" id="L118" title="All 2 branches covered.">        if (walletRepository.existsByIbanIgnoreCase(request.getIban()))</span>
+<span class="fc" id="L119">            throw new ElementAlreadyExistsException(messageConfig.getMessage(ERROR_WALLET_IBAN_EXISTS));</span>
+<span class="pc bpc" id="L120" title="1 of 2 branches missed.">        if (walletRepository.existsByUserIdAndNameIgnoreCase(request.getUserId(), request.getName()))</span>
+<span class="nc" id="L121">            throw new ElementAlreadyExistsException(messageConfig.getMessage(ERROR_WALLET_NAME_EXISTS));</span>
+
+<span class="fc" id="L123">        ibanValidator.isValid(request.getIban(), null);</span>
+
+<span class="fc" id="L125">        final Wallet wallet = walletRequestMapper.toWallet(request);</span>
+<span class="fc" id="L126">        walletRepository.save(wallet);</span>
+<span class="fc" id="L127">        log.info(messageConfig.getMessage(INFO_WALLET_CREATED, wallet.getIban(), wallet.getName(), wallet.getBalance()));</span>
+
+        // add this initial amount to the transactions
+<span class="fc" id="L130">        transactionService.create(walletTransactionRequestMapper.toTransactionRequest(request));</span>
+
+<span class="fc" id="L132">        return CommandResponse.builder().id(wallet.getId()).build();</span>
+    }
+
+    /**
+     * Transfer funds between wallets.
+     *
+     * @param request
+     * @return id of the transaction
+     */
+    @Transactional
+    public CommandResponse transferFunds(TransactionRequest request) {
+<span class="fc" id="L143">        Optional&lt;Transaction&gt; existingTx = transactionService.findByIdempotencyKey(request.getIdempotencyKey());</span>
+<span class="fc bfc" id="L144" title="All 2 branches covered.">        if (existingTx.isPresent()) {</span>
+<span class="fc" id="L145">            Transaction tx = existingTx.get();</span>
+<span class="fc" id="L146">            log.info(messageConfig.getMessage(INFO_TRANSACTION_REPLAY, tx.getReferenceNumber()));</span>
+<span class="fc" id="L147">            return CommandResponse.builder()</span>
+<span class="fc" id="L148">                    .id(tx.getId())</span>
+<span class="fc" id="L149">                    .referenceNumber(tx.getReferenceNumber())</span>
+<span class="fc" id="L150">                    .replayed(true)</span>
+<span class="fc" id="L151">                    .build();</span>
+        }
+
+<span class="fc" id="L154">        final Wallet toWallet = getByIban(request.getToWalletIban());</span>
+<span class="fc" id="L155">        final Wallet fromWallet = getByIban(request.getFromWalletIban());</span>
+
+<span class="fc bfc" id="L157" title="All 2 branches covered.">        if (fromWallet.getBalance().compareTo(request.getAmount()) &lt; 0)</span>
+<span class="fc" id="L158">            throw new InsufficientFundsException(messageConfig.getMessage(ERROR_INSUFFICIENT_FUNDS));</span>
+
+<span class="fc" id="L160">        fromWallet.setBalance(fromWallet.getBalance().subtract(request.getAmount()));</span>
+<span class="fc" id="L161">        toWallet.setBalance(toWallet.getBalance().add(request.getAmount()));</span>
+
+<span class="fc" id="L163">        walletRepository.save(toWallet);</span>
+<span class="fc" id="L164">        log.info(messageConfig.getMessage(INFO_WALLET_BALANCES_UPDATED, fromWallet.getBalance(), toWallet.getBalance()));</span>
+
+<span class="fc" id="L166">        final CommandResponse response = transactionService.create(request);</span>
+<span class="fc" id="L167">        return CommandResponse.builder()</span>
+<span class="fc" id="L168">                .id(response.id())</span>
+<span class="fc" id="L169">                .referenceNumber(response.referenceNumber())</span>
+<span class="fc" id="L170">                .replayed(false)</span>
+<span class="fc" id="L171">                .build();</span>
+    }
+
+    /**
+     * Adds funds to the given wallet.
+     *
+     * @param request
+     * @return id of the transaction
+     */
+    @Transactional
+    public CommandResponse addFunds(TransactionRequest request) {
+<span class="fc" id="L182">        final Wallet toWallet = getByIban(request.getToWalletIban());</span>
+
+        // update balance of the receiver wallet
+<span class="fc" id="L185">        toWallet.setBalance(toWallet.getBalance().add(request.getAmount()));</span>
+
+<span class="fc" id="L187">        walletRepository.save(toWallet);</span>
+<span class="fc" id="L188">        log.info(messageConfig.getMessage(INFO_WALLET_BALANCE_UPDATED, toWallet.getBalance()));</span>
+
+<span class="fc" id="L190">        final CommandResponse response = transactionService.create(request);</span>
+<span class="fc" id="L191">        return CommandResponse.builder()</span>
+<span class="fc" id="L192">                .id(response.id())</span>
+<span class="fc" id="L193">                .referenceNumber(response.referenceNumber())</span>
+<span class="fc" id="L194">                .build();</span>
+    }
+
+    /**
+     * Withdraw funds from the given wallet.
+     *
+     * @param request
+     * @return id of the transaction
+     */
+    @Transactional
+    public CommandResponse withdrawFunds(TransactionRequest request) {
+<span class="fc" id="L205">        final Wallet fromWallet = getByIban(request.getFromWalletIban());</span>
+
+<span class="pc bpc" id="L207" title="1 of 2 branches missed.">        if (fromWallet.getBalance().compareTo(request.getAmount()) &lt; 0)</span>
+<span class="nc" id="L208">            throw new InsufficientFundsException(messageConfig.getMessage(ERROR_INSUFFICIENT_FUNDS));</span>
+
+<span class="fc" id="L210">        fromWallet.setBalance(fromWallet.getBalance().subtract(request.getAmount()));</span>
+
+<span class="fc" id="L212">        walletRepository.save(fromWallet);</span>
+<span class="fc" id="L213">        log.info(messageConfig.getMessage(INFO_WALLET_BALANCE_UPDATED, fromWallet.getBalance()));</span>
+
+<span class="fc" id="L215">        final CommandResponse response = transactionService.create(request);</span>
+<span class="fc" id="L216">        return CommandResponse.builder()</span>
+<span class="fc" id="L217">                .id(response.id())</span>
+<span class="fc" id="L218">                .referenceNumber(response.referenceNumber())</span>
+<span class="fc" id="L219">                .build();</span>
+    }
+
+    /**
+     * Updates wallet using the given request parameters.
+     *
+     * @param request
+     * @return id of the updated wallet
+     */
+    public CommandResponse update(long id, WalletRequest request) {
+<span class="nc" id="L229">        final Wallet foundWallet = walletRepository.findById(id)</span>
+<span class="nc" id="L230">                .orElseThrow(() -&gt; new NoSuchElementFoundException(messageConfig.getMessage(ERROR_WALLET_NOT_FOUND)));</span>
+
+        // check if the iban is changed and new iban is already exists
+<span class="nc bnc" id="L233" title="All 2 branches missed.">        if (!request.getIban().equalsIgnoreCase(foundWallet.getIban()) &amp;&amp;</span>
+<span class="nc bnc" id="L234" title="All 2 branches missed.">                walletRepository.existsByIbanIgnoreCase(request.getIban()))</span>
+<span class="nc" id="L235">            throw new ElementAlreadyExistsException(messageConfig.getMessage(ERROR_WALLET_IBAN_EXISTS));</span>
+
+        // check if the name is changed and new name is already exists in user's wallets
+<span class="nc bnc" id="L238" title="All 2 branches missed.">        if (!request.getName().equalsIgnoreCase(foundWallet.getName()) &amp;&amp;</span>
+<span class="nc bnc" id="L239" title="All 2 branches missed.">                walletRepository.existsByUserIdAndNameIgnoreCase(request.getUserId(), request.getName()))</span>
+<span class="nc" id="L240">            throw new ElementAlreadyExistsException(messageConfig.getMessage(ERROR_WALLET_NAME_EXISTS));</span>
+
+<span class="nc" id="L242">        ibanValidator.isValid(request.getIban(), null);</span>
+
+<span class="nc" id="L244">        final Wallet wallet = walletRequestMapper.toWallet(request);</span>
+<span class="nc" id="L245">        walletRepository.save(wallet);</span>
+<span class="nc" id="L246">        log.info(messageConfig.getMessage(INFO_WALLET_UPDATED, wallet.getIban(), wallet.getName(), wallet.getBalance()));</span>
+<span class="nc" id="L247">        return CommandResponse.builder().id(id).build();</span>
+    }
+
+    /**
+     * Deletes wallet by the given id.
+     *
+     * @param id
+     */
+    public void deleteById(long id) {
+<span class="nc" id="L256">        final Wallet wallet = walletRepository.findById(id)</span>
+<span class="nc" id="L257">                .orElseThrow(() -&gt; new NoSuchElementFoundException(messageConfig.getMessage(ERROR_WALLET_NOT_FOUND)));</span>
+<span class="nc" id="L258">        walletRepository.delete(wallet);</span>
+<span class="nc" id="L259">        log.info(messageConfig.getMessage(INFO_WALLET_DELETED, wallet.getIban(), wallet.getName(), wallet.getBalance()));</span>
+<span class="nc" id="L260">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>
